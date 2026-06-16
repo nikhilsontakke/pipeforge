@@ -1,0 +1,30 @@
+{
+  "_comment": "This IR is intentionally invalid. It is used in validator tests to confirm the schema rejects bad input.",
+  "_violations": [
+    "transform node 'clean' is missing required 'image' field",
+    "transform node 'clean' references unknown input 'nonexistent'",
+    "sink node 'out' is missing required 'config' field",
+    "pipeline name contains uppercase letters (violates pattern)"
+  ],
+  "version": "1",
+  "pipeline": "Bad_Pipeline_Name",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "source",
+      "kind": "file",
+      "config": { "path": "s3://bucket/data/" }
+    },
+    {
+      "id": "clean",
+      "type": "transform",
+      "inputs": ["nonexistent"]
+    },
+    {
+      "id": "out",
+      "type": "sink",
+      "kind": "postgres",
+      "inputs": ["clean"]
+    }
+  ]
+}

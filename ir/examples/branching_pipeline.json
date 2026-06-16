@@ -1,0 +1,55 @@
+{
+  "version": "1",
+  "pipeline": "user-segmentation",
+  "description": "Fan-out pipeline: ingests events, then segments users in parallel across two models, merging results before writing.",
+  "schedule": "0 6 * * *",
+  "nodes": [
+    {
+      "id": "events",
+      "type": "source",
+      "kind": "file",
+      "config": {
+        "path": "s3://pipeforge-raw/events/",
+        "format": "parquet"
+      }
+    },
+    {
+      "id": "normalize",
+      "type": "transform",
+      "image": "localhost:5001/transforms/event-normalizer@sha256:c3b8e0e1f2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9",
+      "inputs": ["events"]
+    },
+    {
+      "id": "rfm_segment",
+      "type": "transform",
+      "image": "localhost:5001/transforms/rfm-segmenter@sha256:d4c8e0e1f2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9",
+      "inputs": ["normalize"]
+    },
+    {
+      "id": "ml_segment",
+      "type": "transform",
+      "image": "localhost:5001/transforms/ml-segmenter@sha256:e5d8e0e1f2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9",
+      "inputs": ["normalize"]
+    },
+    {
+      "id": "merge",
+      "type": "transform",
+      "image": "localhost:5001/transforms/segment-merger@sha256:f6e8e0e1f2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9",
+      "inputs": ["rfm_segment", "ml_segment"]
+    },
+    {
+      "id": "segments_sink",
+      "type": "sink",
+      "kind": "postgres",
+      "inputs": ["merge"],
+      "config": {
+        "host": "postgres.internal",
+        "port": 5432,
+        "database": "crm",
+        "table": "user_segments",
+        "write_mode": "upsert",
+        "key_column": "user_id"
+      }
+    }
+  ]
+}

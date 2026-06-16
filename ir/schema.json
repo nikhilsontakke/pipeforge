@@ -1,0 +1,128 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://pipeforge.dev/ir/schema.json",
+  "title": "PipeForge Pipeline IR",
+  "description": "Engine-agnostic Intermediate Representation for a PipeForge pipeline. All compilers consume this schema; no engine-specific fields belong here.",
+  "type": "object",
+  "required": ["version", "pipeline", "nodes"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "string",
+      "description": "IR schema version. Must be '1'.",
+      "enum": ["1"]
+    },
+    "pipeline": {
+      "type": "string",
+      "description": "Unique name for this pipeline. Lowercase alphanumeric and hyphens only.",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "minLength": 1,
+      "maxLength": 63
+    },
+    "description": {
+      "type": "string",
+      "description": "Human-readable description of the pipeline."
+    },
+    "schedule": {
+      "type": "string",
+      "description": "Cron expression for scheduled execution (e.g. '0 * * * *'). Omit for manually-triggered pipelines.",
+      "pattern": "^(\\*|[0-9,\\-\\*/]+)\\s+(\\*|[0-9,\\-\\*/]+)\\s+(\\*|[0-9,\\-\\*/]+)\\s+(\\*|[0-9,\\-\\*/]+)\\s+(\\*|[0-9,\\-\\*/]+)$"
+    },
+    "nodes": {
+      "type": "array",
+      "description": "Ordered list of pipeline nodes. Must contain at least one source and one sink.",
+      "minItems": 2,
+      "items": {
+        "$ref": "#/definitions/node"
+      }
+    }
+  },
+  "definitions": {
+    "node": {
+      "type": "object",
+      "required": ["id", "type"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique node identifier within this pipeline. Used as the edge reference in 'inputs'.",
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "minLength": 1,
+          "maxLength": 63
+        },
+        "type": {
+          "type": "string",
+          "description": "Node role in the pipeline.",
+          "enum": ["source", "transform", "sink"]
+        },
+        "inputs": {
+          "type": "array",
+          "description": "IDs of upstream nodes whose outputs feed into this node. Sources must omit this or leave it empty.",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "kind": {
+          "type": "string",
+          "description": "Connector kind for source and sink nodes (e.g. 'file', 'clickhouse', 'postgres', 'kafka')."
+        },
+        "config": {
+          "type": "object",
+          "description": "Connector-specific configuration for source and sink nodes.",
+          "additionalProperties": true
+        },
+        "image": {
+          "type": "string",
+          "description": "Content-addressed container image for transform nodes. Must include a digest (sha256:...). Required for type='transform'.",
+          "pattern": "^.+@sha256:[a-f0-9]{64}$"
+        },
+        "resources": {
+          "$ref": "#/definitions/resources"
+        },
+        "labels": {
+          "type": "object",
+          "description": "Arbitrary key-value metadata attached to this node.",
+          "additionalProperties": { "type": "string" }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "transform" } }, "required": ["type"] },
+          "then": {
+            "required": ["image", "inputs"],
+            "properties": {
+              "inputs": { "minItems": 1 }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "source" } }, "required": ["type"] },
+          "then": {
+            "required": ["kind", "config"]
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "sink" } }, "required": ["type"] },
+          "then": {
+            "required": ["kind", "config", "inputs"],
+            "properties": {
+              "inputs": { "minItems": 1 }
+            }
+          }
+        }
+      ]
+    },
+    "resources": {
+      "type": "object",
+      "description": "Resource requests and limits for a transform pod.",
+      "additionalProperties": false,
+      "properties": {
+        "cpu_request": { "type": "string", "description": "e.g. '250m'" },
+        "cpu_limit":   { "type": "string", "description": "e.g. '1'" },
+        "memory_request": { "type": "string", "description": "e.g. '256Mi'" },
+        "memory_limit":   { "type": "string", "description": "e.g. '1Gi'" }
+      }
+    }
+  }
+}

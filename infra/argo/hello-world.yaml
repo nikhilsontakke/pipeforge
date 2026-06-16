@@ -1,0 +1,93 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: hello-world-
+  labels:
+    app: pipeforge
+    example: "true"
+spec:
+  entrypoint: pipeline
+  serviceAccountName: default
+
+  # Artifacts are passed between steps via MinIO (configured in workflow-controller-configmap)
+  volumeClaimTemplates: []
+
+  templates:
+
+    - name: pipeline
+      dag:
+        tasks:
+          - name: source
+            template: echo-source
+
+          - name: transform
+            template: echo-transform
+            dependencies: [source]
+            arguments:
+              artifacts:
+                - name: input-data
+                  from: "{{tasks.source.outputs.artifacts.output-data}}"
+
+          - name: sink
+            template: echo-sink
+            dependencies: [transform]
+            arguments:
+              artifacts:
+                - name: input-data
+                  from: "{{tasks.transform.outputs.artifacts.output-data}}"
+
+    # Simulates a source node: writes a small CSV to an artifact
+    - name: echo-source
+      container:
+        image: alpine:3.19
+        command: [sh, -c]
+        args:
+          - |
+            mkdir -p /tmp/out
+            printf 'id,value\n1,100\n2,200\n3,300\n' > /tmp/out/data.csv
+            echo "[source] wrote 3 rows to /tmp/out/data.csv"
+            cat /tmp/out/data.csv
+      outputs:
+        artifacts:
+          - name: output-data
+            path: /tmp/out/data.csv
+
+    # Simulates a transform node: reads the artifact, appends a column, writes output
+    - name: echo-transform
+      inputs:
+        artifacts:
+          - name: input-data
+            path: /tmp/in/data.csv
+      container:
+        image: alpine:3.19
+        command: [sh, -c]
+        args:
+          - |
+            echo "[transform] reading input:"
+            cat /tmp/in/data.csv
+            mkdir -p /tmp/out
+            awk -F',' 'NR==1{print $0",doubled"} NR>1{print $0","$2*2}' \
+              /tmp/in/data.csv > /tmp/out/data.csv
+            echo "[transform] wrote output:"
+            cat /tmp/out/data.csv
+      outputs:
+        artifacts:
+          - name: output-data
+            path: /tmp/out/data.csv
+
+    # Simulates a sink node: reads the final artifact and prints a summary
+    - name: echo-sink
+      inputs:
+        artifacts:
+          - name: input-data
+            path: /tmp/in/data.csv
+      container:
+        image: alpine:3.19
+        command: [sh, -c]
+        args:
+          - |
+            echo "[sink] received final data:"
+            cat /tmp/in/data.csv
+            ROW_COUNT=$(tail -n +2 /tmp/in/data.csv | wc -l | tr -d ' ')
+            echo "[sink] row count: $ROW_COUNT"
+            echo "[sink] pipeline complete."

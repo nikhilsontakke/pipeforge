@@ -1,0 +1,26 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Kubernetes / generated manifests
+infra/generated/
+
+# Node
+ui/node_modules/
+ui/.next/
+ui/dist/
+
+# macOS
+.DS_Store
